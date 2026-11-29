@@ -1,7 +1,8 @@
 {
   "name": "levanto",
+  "displayName": "Levanto",
   "description": "Build with Levanto: Sage for fast typed decisions and extraction, and LLMs with a router and open-weight models.",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "author": {
     "name": "Levanto",
     "email": "team@levanto.ai",
@@ -19,5 +20,16 @@
     "llm",
     "router",
     "open-weight"
-  ]
+  ],
+  "icon": "./assets/logo.png",
+  "documentationUrl": "https://docs.levanto.ai/integrations/claude-code",
+  "supportUrl": "https://github.com/levantolabs/skills/issues",
+  "privacyPolicyUrl": "https://levanto.ai/privacy",
+  "termsOfServiceUrl": "https://levanto.ai/terms",
+  "network": {
+    "hosts": [
+      "api.levanto.ai",
+      "registry.npmjs.org"
+    ]
+  }
 }

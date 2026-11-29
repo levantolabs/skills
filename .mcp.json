@@ -2,7 +2,7 @@
   "mcpServers": {
     "levanto": {
       "command": "npx",
-      "args": ["-y", "levanto@latest", "mcp"]
+      "args": ["-y", "levanto@1.6.0", "mcp"]
     }
   }
 }

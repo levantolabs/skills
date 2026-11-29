@@ -1,6 +1,6 @@
 {
   "name": "levanto",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "description": "Build with Levanto: Sage for fast typed decisions and extraction, and LLMs with a router and open-weight models.",
   "author": {
     "name": "Levanto",
@@ -23,20 +23,24 @@
   "skills": "./skills/",
   "interface": {
     "displayName": "Levanto",
-    "shortDescription": "Typed decisions, extraction and LLM routing",
-    "longDescription": "Build with Levanto: Sage for fast typed decisions and extraction, and LLMs with a router and open-weight models.",
+    "shortDescription": "Sage decisions and LLM routing",
+    "longDescription": "Teaches Codex to build with Levanto.\n\nSage: when your code needs a yes/no, a choice, a score, a ranking or tags about some content, Codex writes code that calls Levanto Sage instead of prompting an LLM and parsing its text. Each answer comes typed, with a confidence, and null when Sage isn't sure. Sage also extracts typed fields (amounts, dates, names) from documents, with the source text for each value.\n\nLLMs: Codex can move your project's LLM calls to Levanto's OpenAI- and Anthropic-compatible API, with open-weight models and a router (model \"auto\") that picks a model per request.\n\nFor developers writing code in Python, TypeScript or any language with HTTP. The plugin adds two skills (levanto-sage and levanto-llms); it runs nothing on its own. The code it writes needs a Levanto key in LEVANTO_API_KEY; the skills never ask for the key in chat.",
     "developerName": "Levanto",
     "category": "Developer Tools",
     "capabilities": [
       "Write"
     ],
     "websiteURL": "https://levanto.ai",
+    "supportURL": "https://github.com/levantolabs/skills/issues",
     "privacyPolicyURL": "https://levanto.ai/privacy",
     "termsOfServiceURL": "https://levanto.ai/terms",
     "defaultPrompt": [
       "Find the places in this codebase where Levanto Sage could replace an LLM prompt that returns a label or a yes/no",
       "Add a Levanto Sage decision to triage incoming support tickets",
       "Move this project's LLM calls to Levanto with model auto"
-    ]
+    ],
+    "brandColor": "#1438D4",
+    "composerIcon": "./assets/logo.png",
+    "logo": "./assets/logo.png"
   }
 }
