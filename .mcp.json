@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "levanto": {
+      "command": "npx",
+      "args": ["-y", "levanto@latest", "mcp"]
+    }
+  }
+}

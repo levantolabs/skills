@@ -27,6 +27,8 @@ It installs the two Levanto skills for the agents it detects and adds a short Le
 1. Install the skills: `npx skills add levantolabs/skills`. Without Node, download https://github.com/levantolabs/skills/archive/refs/heads/main.tar.gz and copy its `skills/levanto-sage` and `skills/levanto-llms` folders into `.agents/skills/`, and also into `.claude/skills/` if this project uses Claude Code.
 2. Add the section from https://raw.githubusercontent.com/levantolabs/skills/main/AGENTS-snippet.md to `AGENTS.md` (create it if missing). If the project has a `CLAUDE.md`, add it there too. Keep the `<!-- levanto:start -->` and `<!-- levanto:end -->` markers so it can be updated later.
 
+Optional, ask first: to give this agent Sage as tools (decide, extract), add the MCP server `npx -y levanto@latest mcp` with `LEVANTO_API_KEY` in its environment (https://docs.levanto.ai/integrations/mcp). The Levanto plugin for Claude Code includes it.
+
 ## 3. Check it works
 
 Make one decision with the key (don't print the key):
