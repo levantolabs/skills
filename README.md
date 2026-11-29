@@ -37,9 +37,11 @@ As a plugin:
 | GitHub Copilot CLI | `copilot plugin marketplace add levantolabs/skills`, then `copilot plugin install levanto@levanto` |
 | Antigravity | `agy plugin install https://github.com/levantolabs/skills` |
 
+The Claude Code plugin also adds the `levanto` MCP server (`npx -y levanto@latest mcp`), which gives the agent Sage as tools. It reads `LEVANTO_API_KEY` from your environment.
+
 ## Make sure your agent uses them
 
-Agents don't always load a skill on their own. Add [`AGENTS-snippet.md`](AGENTS-snippet.md) to your project's `AGENTS.md` (or `CLAUDE.md`): five lines that tell the agent when to reach for Levanto. `npx levanto init` does this for you.
+Agents don't always load a skill on their own. Add [`AGENTS-snippet.md`](AGENTS-snippet.md) to your project's `AGENTS.md` (or `CLAUDE.md`): a few lines that tell the agent when to reach for Levanto. `npx levanto init` does this for you.
 
 ## Key
 
