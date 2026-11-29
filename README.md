@@ -4,8 +4,8 @@ Agent skills that teach coding agents to build with [Levanto](https://levanto.ai
 
 | Skill | Use it for |
 |---|---|
-| [`levanto-sage`](skills/levanto-sage/SKILL.md) | Typed decisions (yes/no, choice, scale, sort, tags), extraction and streaming decisions with Levanto Sage |
-| [`levanto-llms`](skills/levanto-llms/SKILL.md) | Text generation through Levanto's OpenAI- and Anthropic-compatible API, with the router and open-weight models |
+| [`levanto-sage`](skills/levanto-sage/SKILL.md) | Code that asks Levanto Sage a question about content and gets a typed answer: yes/no, choice, scale, sort or tags, each with a confidence and `null` when Sage isn't sure. Also extraction of typed fields from documents, and decisions that update as text streams in. |
+| [`levanto-llms`](skills/levanto-llms/SKILL.md) | Code that generates text through Levanto's OpenAI- and Anthropic-compatible API, with the router (model `auto`) and open-weight models. |
 
 They follow the open [Agent Skills](https://agentskills.io) format, so they work in Claude Code, Codex, Cursor, GitHub Copilot, Antigravity, opencode, JetBrains Junie, Devin Desktop and other tools that read it.
 
@@ -37,7 +37,14 @@ As a plugin:
 | GitHub Copilot CLI | `copilot plugin marketplace add levantolabs/skills`, then `copilot plugin install levanto@levanto` |
 | Antigravity | `agy plugin install https://github.com/levantolabs/skills` |
 
-The Claude Code plugin also adds the `levanto` MCP server (`npx -y levanto@latest mcp`), which gives the agent Sage as tools. It reads `LEVANTO_API_KEY` from your environment.
+The Claude Code plugin also adds the `levanto` MCP server, which gives the agent Sage as tools. It reads `LEVANTO_API_KEY` from your environment.
+
+## What the plugin runs and sends
+
+- **Skills:** instructions for your agent; they run nothing by themselves. Commands they mention (a `curl` that checks your key, `npx levanto ...`) run only when your agent runs them, with its usual approval. Code written with them calls `https://api.levanto.ai` with your key. They point the agent to `https://docs.levanto.ai` for live docs.
+- **MCP server (Claude Code plugin):** starts `npx -y levanto@1.6.0 mcp`, which downloads the [`levanto`](https://www.npmjs.com/package/levanto) package from npm. When the agent calls one of its tools (`decide`, `decide_batch`, `extract`, `extract_batch`), the server sends that call's content and questions to `https://api.levanto.ai`, with the key from `LEVANTO_API_KEY` or from `.env` in the folder it runs in. If the agent passes a file path, the server reads that file and sends its contents. It sends nothing else.
+
+How Levanto handles that data: [Privacy Policy](https://levanto.ai/privacy) · [Terms](https://levanto.ai/terms).
 
 ## Make sure your agent uses them
 
@@ -47,9 +54,9 @@ Agents don't always load a skill on their own. Add [`AGENTS-snippet.md`](AGENTS-
 
 Create a key at [platform.levanto.ai](https://platform.levanto.ai) and put it in `.env` as `LEVANTO_API_KEY`. The skills never ask for the key in chat.
 
-## Docs
+## Docs and support
 
-[docs.levanto.ai](https://docs.levanto.ai) · [Integrations](https://docs.levanto.ai/integrations)
+[docs.levanto.ai](https://docs.levanto.ai) · [Integrations](https://docs.levanto.ai/integrations) · Questions and bugs: [open an issue](https://github.com/levantolabs/skills/issues) or write to team@levanto.ai.
 
 ## License
 

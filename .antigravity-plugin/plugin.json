@@ -2,16 +2,13 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "levanto",
   "displayName": "Levanto",
-  "version": "1.0.5",
-  "description": "Build with Levanto: Sage for fast typed decisions and extraction, and LLMs with a router and open-weight models.",
+  "version": "1.0.6",
+  "description": "Build with Levanto: Sage for typed decisions (yes/no, choice, score, ranking, tags) and extraction, plus LLMs with a router and open-weight models.",
+  "logo": "assets/logo.png",
   "suggestedPrompts": [
     "Where in this codebase could Levanto Sage replace an LLM prompt that returns a label?",
     "Add a Levanto Sage decision to triage support tickets",
     "Move this project's LLM calls to Levanto with model auto"
-  ],
-  "category": [
-    "Developer Tools",
-    "AI"
   ],
   "author": {
     "name": "Levanto",

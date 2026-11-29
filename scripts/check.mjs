@@ -50,6 +50,32 @@ for (const m of manifests) {
 }
 if (versions.size !== 1) fail("versions", `skills and manifests disagree: ${[...versions].join(", ")}`);
 
+// Directory rules. Claude's directory blocks an npx package that isn't pinned to an exact version.
+const mcp = JSON.parse(readFileSync(join(root, ".mcp.json"), "utf8"));
+for (const [name, server] of Object.entries(mcp.mcpServers ?? {})) {
+  if (server.command === "npx" && !(server.args ?? []).some((a) => /^[@\w./-]+@\d+\.\d+\.\d+$/.test(a))) {
+    fail(".mcp.json", `server "${name}" must pin its npx package to an exact version, such as levanto@1.6.0`);
+  }
+}
+// Every logo or icon a manifest names must exist.
+const icons = [
+  [".claude-plugin/plugin.json", (m) => [m.icon]],
+  [".codex-plugin/plugin.json", (m) => [m.interface?.logo, m.interface?.composerIcon]],
+  [".cursor-plugin/plugin.json", (m) => [m.logo]],
+  [".antigravity-plugin/plugin.json", (m) => [m.logo]],
+];
+for (const [m, pick] of icons) {
+  for (const icon of pick(JSON.parse(readFileSync(join(root, m), "utf8")))) {
+    if (!icon) fail(m, "names no logo");
+    else if (!existsSync(join(root, icon))) fail(m, `logo ${icon} doesn't exist`);
+  }
+}
+// The Codex directory's listing limits.
+const codex = JSON.parse(readFileSync(join(root, ".codex-plugin/plugin.json"), "utf8")).interface ?? {};
+if ((codex.displayName ?? "").length > 30) fail(".codex-plugin/plugin.json", "displayName is over 30 characters");
+if ((codex.shortDescription ?? "").length > 30) fail(".codex-plugin/plugin.json", "shortDescription is over 30 characters");
+if ((codex.defaultPrompt ?? []).some((p) => p.length > 128)) fail(".codex-plugin/plugin.json", "a defaultPrompt is over 128 characters");
+
 if (problems.length) {
   console.error(problems.map((p) => `✗ ${p}`).join("\n"));
   process.exit(1);
