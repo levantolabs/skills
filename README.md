@@ -37,12 +37,12 @@ As a plugin:
 | GitHub Copilot CLI | `copilot plugin marketplace add levantolabs/skills`, then `copilot plugin install levanto@levanto` |
 | Antigravity | `agy plugin install https://github.com/levantolabs/skills` |
 
-The Claude Code plugin also adds the `levanto` MCP server, which gives the agent Sage as tools. It reads `LEVANTO_API_KEY` from your environment.
+The Claude Code, Cursor, Copilot CLI and Antigravity plugins also add the `levanto` MCP server, which gives the agent Sage as tools. It reads `LEVANTO_API_KEY` from your environment.
 
 ## What the plugin runs and sends
 
 - **Skills:** instructions for your agent; they run nothing by themselves. Commands they mention (a `curl` that checks your key, `npx levanto ...`) run only when your agent runs them, with its usual approval. Code written with them calls `https://api.levanto.ai` with your key. They point the agent to `https://docs.levanto.ai` for live docs.
-- **MCP server (Claude Code plugin):** starts `npx -y levanto@1.7.0 mcp`, which downloads the [`levanto`](https://www.npmjs.com/package/levanto) package from npm. When the agent calls one of its tools (`decide`, `decide_batch`, `extract`, `extract_batch`), the server sends that call's content and questions to `https://api.levanto.ai`, with the key from `LEVANTO_API_KEY` or from `.env` in the folder it runs in. If the agent passes a file path, the server reads that file and sends its contents. It sends nothing else.
+- **MCP server (Claude Code, Cursor, Copilot CLI and Antigravity plugins):** starts `npx -y levanto@1.7.0 mcp`, which downloads the [`levanto`](https://www.npmjs.com/package/levanto) package from npm. When the agent calls one of its tools (`decide`, `decide_batch`, `extract`, `extract_batch`), the server sends that call's content and questions to `https://api.levanto.ai`, with the key from `LEVANTO_API_KEY` or from `.env` in the folder it runs in. If the agent passes a file path, the server reads that file and sends its contents. It sends nothing else.
 
 How Levanto handles that data: [Privacy Policy](https://levanto.ai/privacy) · [Terms](https://levanto.ai/terms).
 

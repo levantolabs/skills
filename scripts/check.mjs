@@ -51,20 +51,23 @@ for (const m of manifests) {
 if (versions.size !== 1) fail("versions", `skills and manifests disagree: ${[...versions].join(", ")}`);
 
 // Directory rules. Claude's directory blocks an npx package that isn't pinned to an exact version.
-const mcp = JSON.parse(readFileSync(join(root, ".mcp.json"), "utf8"));
-for (const [name, server] of Object.entries(mcp.mcpServers ?? {})) {
-  if (server.command === "npx" && !(server.args ?? []).some((a) => /^[@\w./-]+@\d+\.\d+\.\d+$/.test(a))) {
-    fail(".mcp.json", `server "${name}" must pin its npx package to an exact version, such as levanto@1.7.0`);
+// Each host reads its own file: Claude Code .mcp.json, Cursor and Copilot CLI mcp.json,
+// Antigravity mcp_config.json. They must start the same server.
+const mcpFiles = [".mcp.json", "mcp.json", "mcp_config.json"];
+const servers = {};
+for (const f of mcpFiles) {
+  if (!existsSync(join(root, f))) { fail(f, "missing"); continue; }
+  const mcp = JSON.parse(readFileSync(join(root, f), "utf8"));
+  for (const [name, server] of Object.entries(mcp.mcpServers ?? {})) {
+    if (server.command === "npx" && !(server.args ?? []).some((a) => /^[@\w./-]+@\d+\.\d+\.\d+$/.test(a))) {
+      fail(f, `server "${name}" must pin its npx package to an exact version, such as levanto@1.7.0`);
+    }
+    servers[f] = JSON.stringify([name, server.command, server.args]);
   }
 }
-// Cursor starts plugin MCP servers without the user's environment and reads .mcp.json first, so its
-// manifest names the same server and passes the key (empty when unset, so the server can fall back to .env).
-const cursorMcp = JSON.parse(readFileSync(join(root, ".cursor-plugin/plugin.json"), "utf8")).mcpServers?.levanto;
-if (!cursorMcp) fail(".cursor-plugin/plugin.json", "must declare the levanto MCP server");
-else {
-  if (JSON.stringify(cursorMcp.args) !== JSON.stringify(mcp.mcpServers?.levanto?.args)) fail(".cursor-plugin/plugin.json", "must start the same server as .mcp.json");
-  if (cursorMcp.env?.LEVANTO_API_KEY !== "${LEVANTO_API_KEY:-}") fail(".cursor-plugin/plugin.json", 'the levanto server must set env LEVANTO_API_KEY to "${LEVANTO_API_KEY:-}"');
-}
+if (new Set(Object.values(servers)).size > 1) fail("mcp", `${mcpFiles.join(", ")} must start the same server: ${JSON.stringify(servers)}`);
+const agentPluginsMcp = JSON.parse(readFileSync(join(root, "mcp.json"), "utf8"));
+if (agentPluginsMcp.$schema !== "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json") fail("mcp.json", "Copilot CLI ignores it without the Agent Plugins $schema");
 // Every logo or icon a manifest names must exist.
 const icons = [
   [".claude-plugin/plugin.json", (m) => [m.icon]],
