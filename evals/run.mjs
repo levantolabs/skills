@@ -1,15 +1,19 @@
 #!/usr/bin/env node
-// Runs every task x config x repetition through Claude Code headless, isolated from the
-// user's own plugins, skills, CLAUDE.md and MCP servers (see README.md).
+// Runs every task x config x repetition through a coding agent headless (Claude Code by
+// default, or Codex CLI with --agent codex), isolated from the user's own plugins, skills,
+// instructions and MCP servers (see README.md).
 //
-//   node evals/run.mjs [--tasks a,b] [--configs none,skills,skills+snippet] [--runs 1]
-//                      [--parallel 3] [--budget 25] [--timeout 600] [--model sonnet] [--name x]
+//   node evals/run.mjs [--agent claude|codex] [--tasks a,b] [--configs none,skills,skills+snippet]
+//                      [--runs 1] [--parallel 3] [--budget 25] [--timeout 600] [--model sonnet] [--name x]
+//
+// Codex: EVAL_PROVIDER_KEY=<Levanto key> node evals/run.mjs --agent codex --model deepseek/deepseek-v4-flash
+// (the agent runs on Levanto's LLM API through /v1/responses; --base-url overrides the API).
 //
 // Writes evals/results/<name>.runs.json; per-run project dirs and transcripts go to $EVAL_RUNS_DIR.
 import { cpSync, mkdirSync, writeFileSync, appendFileSync, readFileSync, existsSync, rmSync } from "node:fs";
 import { join, relative } from "node:path";
 import { execFileSync } from "node:child_process";
-import { EVALS, REPO, RUNS_DIR, loadTasks, runClaude, parseStream, isolationProblems, stamp, pool } from "./lib.mjs";
+import { EVALS, REPO, RUNS_DIR, AGENTS, HARNESS_PATHS, PROVIDER_KEY_ENV, loadTasks, runClaude, runCodex, parseStream, parseCodexStream, codexHomeProblems, isolationProblems, stamp, pool } from "./lib.mjs";
 
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : d; };
@@ -22,7 +26,10 @@ const parallel = Math.min(3, Number(opt("parallel", 3)));
 const budget = Number(opt("budget", 25));
 const reserve = Number(opt("grading-reserve", 2)); // keep this much for grading
 const timeoutMs = Number(opt("timeout", 600)) * 1000;
-const model = opt("model", "sonnet");
+const agent = opt("agent", "claude");
+if (!AGENTS[agent]) throw new Error(`unknown agent ${agent} (claude, codex)`);
+const model = opt("model", agent === "codex" ? "deepseek/deepseek-v4-flash" : "sonnet");
+const baseUrl = opt("base-url", "https://api.levanto.ai/v1");
 const name = opt("name", stamp());
 // --no-key-hint: drop LEVANTO_API_KEY from the scaffold's .env.example (ablation: does the agent
 // still find Levanto when nothing in the project names it?).
@@ -48,9 +55,10 @@ const git = (cwd, ...a) => execFileSync("git", a, {
 
 function install(dir, config) {
   if (config === "none") return;
-  for (const s of ["levanto-sage", "levanto-llms"]) cpSync(join(REPO, "skills", s), join(dir, ".claude", "skills", s), { recursive: true });
+  const { skillsDir, instructions } = AGENTS[agent];
+  for (const s of ["levanto-sage", "levanto-llms"]) cpSync(join(REPO, "skills", s), join(dir, skillsDir, s), { recursive: true });
   if (config === "skills+snippet") {
-    const p = join(dir, "CLAUDE.md");
+    const p = join(dir, instructions);
     appendFileSync(p, (existsSync(p) ? "\n" : "") + snippet);
   }
 }
@@ -61,10 +69,10 @@ function changedFiles(dir) {
   const files = [];
   for (const line of status ? status.split("\n") : []) {
     const [st, path] = line.split("\t");
-    if (path.startsWith(".claude/") || path === "CLAUDE.md" || st === "D") continue;
+    if (HARNESS_PATHS.test(path) || st === "D") continue;
     files.push({ path, status: st, content: readFileSync(join(dir, path), "utf8") });
   }
-  const diff = git(dir, "diff", "--cached", "--", ".", ":(exclude).claude", ":(exclude)CLAUDE.md");
+  const diff = git(dir, "diff", "--cached", "--", ".", ":(exclude).claude", ":(exclude)CLAUDE.md", ":(exclude).agents", ":(exclude)AGENTS.md");
   return { files, diff };
 }
 
@@ -75,9 +83,18 @@ let spent = 0;
 let stopped = false;
 const records = [];
 const outPath = join(EVALS, "results", `${name}.runs.json`);
-const save = () => writeFileSync(outPath, JSON.stringify({ name, model_requested: model, no_key_hint: noKeyHint, runs_dir: runRoot, configs, tasks: taskIds, budget, spent, stopped, records }, null, 2));
+// Codex reports tokens, not dollars: cost is estimated at Levanto's list price for the model.
+let pricing = null;
+if (agent === "codex") {
+  if (!process.env[PROVIDER_KEY_ENV]) throw new Error(`set ${PROVIDER_KEY_ENV} to the Levanto key Codex should use`);
+  const r = await fetch(`${baseUrl}/models`, { headers: { Authorization: `Bearer ${process.env[PROVIDER_KEY_ENV]}` } });
+  const m = (await r.json()).data?.find((x) => x.id === model);
+  if (!m) throw new Error(`model ${model} is not in ${baseUrl}/models`);
+  pricing = m["levanto.ai"]?.pricing ?? null;
+}
+const save = () => writeFileSync(outPath, JSON.stringify({ name, agent, model_requested: model, base_url: agent === "codex" ? baseUrl : undefined, pricing, no_key_hint: noKeyHint, runs_dir: runRoot, configs, tasks: taskIds, budget, spent, stopped, records }, null, 2));
 
-console.log(`${jobs.length} runs, parallel ${parallel}, budget $${budget}, runs in ${runRoot}`);
+console.log(`${AGENTS[agent].label} (${model}): ${jobs.length} runs, parallel ${parallel}, budget $${budget}, runs in ${runRoot}`);
 await pool(jobs, parallel, async ({ task, config, rep }) => {
   const id = `${task.id}__${config}__r${rep}`;
   if (stopped || spent >= budget - reserve) {
@@ -102,48 +119,90 @@ await pool(jobs, parallel, async ({ task, config, rep }) => {
   git(proj, "add", "-A");
   git(proj, "commit", "-qm", "scaffold");
 
-  const args = [
-    "-p", task.prompt,
-    "--model", model,
-    "--output-format", "stream-json", "--verbose",
-    "--permission-mode", "acceptEdits",
-    "--permission-prompts", "none",
-    "--tools", TOOLS,
-    "--allowedTools", ...ALLOWED,
-    "--max-budget-usd", "3",
-  ];
   const t0 = Date.now();
-  const { code, timedOut, stdout } = await runClaude({
-    cwd: proj, args, timeoutMs,
-    outFile: join(jobDir, "transcript.jsonl"), errFile: join(jobDir, "stderr.log"),
-  });
-  const wall = Date.now() - t0;
-  const tr = parseStream(stdout);
-  const iso = isolationProblems(tr.init, { expectLevanto: config !== "none" });
-  const snippetLoaded = config === "skills+snippet"; // verified once in README; CLAUDE.md is outside any scratchpad
-  const { files, diff } = changedFiles(proj);
-  writeFileSync(join(jobDir, "diff.patch"), diff);
-  const cost = tr.result?.total_cost_usd ?? 0;
-  spent += cost;
-  const rec = {
-    id, task: task.id, config, rep, job_dir: jobDir,
-    exit_code: code, timed_out: timedOut, wall_ms: wall,
-    isolation_problems: iso,
-    model_reported: tr.init?.model ?? null,
-    models_used: Object.keys(tr.result?.modelUsage ?? {}),
-    init_skills: tr.init?.skills ?? [],
-    init_tools: tr.init?.tools ?? [],
-    skill_calls: tr.skillCalls, skill_reads: tr.skillReads,
-    levanto_skills_loaded: tr.levantoSkillsLoaded,
-    web_fetches: tr.webFetches, web_searches: tr.webSearches,
-    tool_counts: tr.toolCounts,
-    cost_usd: cost, duration_ms: tr.result?.duration_ms ?? wall, num_turns: tr.result?.num_turns ?? null,
-    result_subtype: tr.result?.subtype ?? null, is_error: tr.result?.is_error ?? true,
-    final_text: (tr.finalText ?? "").slice(0, 4000),
-    snippet_installed: snippetLoaded,
-    changed_files: files.map((f) => ({ path: f.path, status: f.status })),
-    diff_chars: diff.length,
-  };
+  const rec = agent === "codex" ? await runCodexJob() : await runClaudeJob();
+  const { isolation_problems: iso, changed_files: files, cost_usd: cost, timed_out: timedOut } = rec;
+
+  async function runCodexJob() {
+    const home = join(jobDir, "home"), codexHome = join(jobDir, "codex-home");
+    const { code, timedOut, stdout } = await runCodex({
+      cwd: proj, prompt: task.prompt, model, baseUrl, jobDir, timeoutMs,
+      outFile: join(jobDir, "transcript.jsonl"), errFile: join(jobDir, "stderr.log"),
+    });
+    const wall = Date.now() - t0;
+    const tr = parseCodexStream(stdout, { pricing, realHome: process.env.HOME });
+    const iso = [...tr.problems, ...codexHomeProblems(codexHome, home)];
+    if (stdout.includes(process.env[PROVIDER_KEY_ENV])) iso.push("provider key appears in the transcript");
+    const { files, diff } = changedFiles(proj);
+    writeFileSync(join(jobDir, "diff.patch"), diff);
+    spent += tr.cost;
+    return {
+      id, task: task.id, config, rep, job_dir: jobDir, agent,
+      exit_code: code, timed_out: timedOut, wall_ms: wall,
+      isolation_problems: iso,
+      outside_access: tr.outside,
+      model_reported: model, models_used: [model],
+      init_skills: [], init_tools: [],
+      skill_calls: [], skill_reads: tr.skillReads,
+      levanto_skills_loaded: tr.levantoSkillsLoaded,
+      web_fetches: [], web_searches: [],
+      commands: tr.commands,
+      tool_counts: tr.toolCounts,
+      usage: tr.usage,
+      cost_usd: tr.cost, cost_estimated: true, duration_ms: wall, num_turns: tr.toolCalls,
+      result_subtype: tr.turnFailed ? "failed" : "success", is_error: !!tr.turnFailed || code !== 0,
+      agent_errors: [...tr.errors, ...(tr.turnFailed ? [tr.turnFailed] : [])],
+      final_text: (tr.finalText ?? "").slice(0, 4000),
+      snippet_installed: config === "skills+snippet",
+      changed_files: files.map((f) => ({ path: f.path, status: f.status })),
+      diff_chars: diff.length,
+    };
+  }
+
+  async function runClaudeJob() {
+    const args = [
+      "-p", task.prompt,
+      "--model", model,
+      "--output-format", "stream-json", "--verbose",
+      "--permission-mode", "acceptEdits",
+      "--permission-prompts", "none",
+      "--tools", TOOLS,
+      "--allowedTools", ...ALLOWED,
+      "--max-budget-usd", "3",
+    ];
+    const { code, timedOut, stdout } = await runClaude({
+      cwd: proj, args, timeoutMs,
+      outFile: join(jobDir, "transcript.jsonl"), errFile: join(jobDir, "stderr.log"),
+    });
+    const wall = Date.now() - t0;
+    const tr = parseStream(stdout);
+    const iso = isolationProblems(tr.init, { expectLevanto: config !== "none" });
+    const snippetLoaded = config === "skills+snippet"; // verified once in README; CLAUDE.md is outside any scratchpad
+    const { files, diff } = changedFiles(proj);
+    writeFileSync(join(jobDir, "diff.patch"), diff);
+    const cost = tr.result?.total_cost_usd ?? 0;
+    spent += cost;
+    return {
+      id, task: task.id, config, rep, job_dir: jobDir, agent,
+      exit_code: code, timed_out: timedOut, wall_ms: wall,
+      isolation_problems: iso,
+      model_reported: tr.init?.model ?? null,
+      models_used: Object.keys(tr.result?.modelUsage ?? {}),
+      init_skills: tr.init?.skills ?? [],
+      init_tools: tr.init?.tools ?? [],
+      skill_calls: tr.skillCalls, skill_reads: tr.skillReads,
+      levanto_skills_loaded: tr.levantoSkillsLoaded,
+      web_fetches: tr.webFetches, web_searches: tr.webSearches,
+      tool_counts: tr.toolCounts,
+      cost_usd: cost, duration_ms: tr.result?.duration_ms ?? wall, num_turns: tr.result?.num_turns ?? null,
+      result_subtype: tr.result?.subtype ?? null, is_error: tr.result?.is_error ?? true,
+      final_text: (tr.finalText ?? "").slice(0, 4000),
+      snippet_installed: snippetLoaded,
+      changed_files: files.map((f) => ({ path: f.path, status: f.status })),
+      diff_chars: diff.length,
+    };
+  }
+
   records.push(rec);
   save();
   const flag = iso.length ? ` ISOLATION: ${iso.join("; ")}` : "";

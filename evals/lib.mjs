@@ -1,7 +1,7 @@
 // Shared helpers: isolated Claude Code invocation, transcript parsing, checks.
 // No dependencies beyond Node 18+.
 import { spawn } from "node:child_process";
-import { createWriteStream, readFileSync, existsSync } from "node:fs";
+import { createWriteStream, readFileSync, existsSync, mkdirSync, writeFileSync, readdirSync, realpathSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -68,9 +68,13 @@ export function isolationProblems(init, { expectLevanto }) {
 // Spawn `claude` with the isolation flags. Streams stdout to `outFile` (if given) and resolves
 // with the full stdout text. Kills the process tree after `timeoutMs`.
 export function runClaude({ cwd, args, timeoutMs = 600_000, outFile, errFile }) {
+  return spawnLogged("claude", [...args, ...ISOLATION_ARGS], { cwd, env: cleanEnv(), timeoutMs, outFile, errFile });
+}
+
+function spawnLogged(cmd, args, { cwd, env, timeoutMs, outFile, errFile }) {
   return new Promise((resolve) => {
-    const child = spawn("claude", [...args, ...ISOLATION_ARGS], {
-      cwd, env: cleanEnv(), stdio: ["ignore", "pipe", "pipe"], detached: true,
+    const child = spawn(cmd, args, {
+      cwd, env, stdio: ["ignore", "pipe", "pipe"], detached: true,
     });
     const out = outFile ? createWriteStream(outFile) : null;
     const err = errFile ? createWriteStream(errFile) : null;
@@ -89,6 +93,144 @@ export function runClaude({ cwd, args, timeoutMs = 600_000, outFile, errFile }) 
       resolve({ code, timedOut, stdout });
     });
   });
+}
+
+// ---------- agents ----------
+
+// Where each agent looks for project skills and project instructions. `npx skills add
+// levantolabs/skills -a codex` (or `-a cursor`) installs into .agents/skills/, so the harness
+// copies the skills there for those agents.
+export const AGENTS = {
+  claude: { skillsDir: ".claude/skills", instructions: "CLAUDE.md", label: "Claude Code" },
+  codex: { skillsDir: ".agents/skills", instructions: "AGENTS.md", label: "Codex CLI" },
+};
+// Paths the harness itself writes into a project; never counted as the agent's output.
+export const HARNESS_PATHS = /^(\.claude\/|\.agents\/|CLAUDE\.md$|AGENTS\.md$)/;
+
+// ---------- Codex CLI ----------
+//
+// Isolation: every run gets its own empty HOME and CODEX_HOME (no ~/.codex config, auth, rules,
+// AGENTS.md or skills; no ~/.agents/skills), `codex exec --ephemeral`, and env -i with the same
+// allowlist as Claude Code. The model provider key goes to Codex in EVAL_PROVIDER_KEY and is
+// kept out of the agent's shell by shell_environment_policy.
+//
+// Sandbox: Codex's built-in workspace-write mode lets commands READ the whole disk, so an agent
+// in the `none` config went looking for "levanto" and read keys from the real home folder.
+// The permission profile below denies /Users, /private/tmp and /private/var/folders (other
+// runs, other sessions' scratchpads, the system TMPDIR), and allows only this run's folder
+// (read), its tmp (write) and the project (write). No network: the agent can't install
+// packages, fetch docs or call any API.
+
+export const CODEX_BIN = process.env.CODEX_BIN ?? "codex";
+export const PROVIDER_KEY_ENV = "EVAL_PROVIDER_KEY";
+
+export function codexConfig({ model, baseUrl, jobDir }) {
+  const q = JSON.stringify;
+  const extraRead = codexInstallRoot();
+  return `model = ${q(model)}
+model_provider = "levanto"
+approval_policy = "never"
+default_permissions = "eval"
+web_search = "disabled"
+
+[permissions.eval.filesystem]
+":root" = "read"
+"/Users" = "deny"
+"/private/tmp" = "deny"
+"/private/var/folders" = "deny"
+${extraRead ? `${q(extraRead)} = "read"
+` : ""}${q(jobDir)} = "read"
+${q(join(jobDir, "tmp"))} = "write"
+":workspace_roots" = "write"
+
+[permissions.eval.network]
+enabled = false
+
+[model_providers.levanto]
+name = "Levanto"
+base_url = ${JSON.stringify(baseUrl)}
+env_key = "${PROVIDER_KEY_ENV}"
+wire_api = "responses"
+
+[shell_environment_policy]
+inherit = "core"
+exclude = ["*KEY*", "*TOKEN*", "*SECRET*", "EVAL_*"]
+`;
+}
+
+// Codex re-executes its own binary inside the sandbox (apply_patch), so its install folder
+// must stay readable when it lives under a denied path.
+function codexInstallRoot() {
+  if (!CODEX_BIN.includes("/")) return null;
+  const real = realpathSync(CODEX_BIN);
+  return real.includes("/node_modules/") ? real.split("/node_modules/")[0] : dirname(real);
+}
+
+// jobDir: this run's folder; HOME, CODEX_HOME and TMPDIR are fresh folders inside it, next to
+// the project.
+export function runCodex({ cwd, prompt, model, baseUrl, jobDir, timeoutMs = 600_000, outFile, errFile }) {
+  const key = process.env[PROVIDER_KEY_ENV];
+  if (!key) throw new Error(`${PROVIDER_KEY_ENV} is not set (the Levanto key Codex uses for its model)`);
+  const home = join(jobDir, "home"), codexHome = join(jobDir, "codex-home"), tmp = join(jobDir, "tmp");
+  for (const d of [home, codexHome, tmp]) mkdirSync(d, { recursive: true });
+  writeFileSync(join(codexHome, "config.toml"), codexConfig({ model, baseUrl, jobDir }));
+  const env = { ...cleanEnv(), HOME: home, CODEX_HOME: codexHome, TMPDIR: tmp, [PROVIDER_KEY_ENV]: key };
+  delete env.CLAUDE_CODE_DISABLE_AUTO_MEMORY;
+  const args = ["exec", "--json", "--ephemeral", "--skip-git-repo-check", "-m", model, prompt];
+  return spawnLogged(CODEX_BIN, args, { cwd, env, timeoutMs, outFile, errFile });
+}
+
+const LEVANTO_SKILL_PATH = /(?:^|[\s"'\/])(?:\.agents\/skills|\.claude\/skills|skills)\/(levanto-(?:sage|llms))\//g;
+
+// pricing: {input, cache_read, output} in USD per million tokens (from GET /v1/models).
+export function parseCodexStream(text, { pricing, realHome } = {}) {
+  const events = [];
+  for (const line of text.split("\n")) {
+    if (!line.trim()) continue;
+    try { events.push(JSON.parse(line)); } catch {}
+  }
+  const items = events.filter((e) => e.type === "item.completed").map((e) => e.item);
+  const tools = items.filter((i) => !["agent_message", "reasoning", "error"].includes(i.type));
+  const usage = { input_tokens: 0, cached_input_tokens: 0, output_tokens: 0, reasoning_output_tokens: 0 };
+  for (const e of events) if (e.type === "turn.completed") for (const k of Object.keys(usage)) usage[k] += e.usage?.[k] ?? 0;
+  const cost = pricing
+    ? ((usage.input_tokens - usage.cached_input_tokens) * pricing.input + usage.cached_input_tokens * (pricing.cache_read ?? pricing.input) + usage.output_tokens * pricing.output) / 1e6
+    : 0;
+  // Skill signal: the agent read a file under .agents/skills/levanto-*/ (Codex lists skills by
+  // name, description and path; the agent opens SKILL.md with a shell command).
+  const skillReads = [];
+  const loaded = new Set();
+  for (const t of tools) {
+    const s = t.type === "command_execution" ? t.command : JSON.stringify(t);
+    for (const m of s.matchAll(LEVANTO_SKILL_PATH)) { loaded.add(m[1]); skillReads.push(t.type === "command_execution" ? t.command : m[0]); }
+  }
+  // Commands that name paths outside the run (the sandbox denies them): recorded, not fatal.
+  const outside = tools.filter((t) => t.type === "command_execution" && /(\/Users\/|\/private\/tmp\/claude-|~\/|\$HOME)/.test(t.command)).map((t) => t.command.slice(0, 300));
+  if (realHome) for (const t of tools) if (t.type !== "command_execution" && JSON.stringify(t).includes(realHome + "/")) outside.push(`${t.type}: ${JSON.stringify(t).slice(0, 300)}`);
+  // Fatal: anything that looks like a real key in a tool result means a read got through.
+  const problems = [];
+  if (tools.some((t) => /lv_live_[0-9a-f]{20}|sk-or-v1-[0-9a-f]{20}|sk-ant-[A-Za-z0-9_-]{20}/.test(JSON.stringify(t)))) problems.push("a tool result contains what looks like a real API key");
+  const errors = items.filter((i) => i.type === "error").map((i) => i.message);
+  const turnFailed = events.find((e) => e.type === "turn.failed" || e.type === "error");
+  const lastMsg = [...items].reverse().find((i) => i.type === "agent_message" && i.text?.trim());
+  return {
+    events, items, usage, cost, problems, outside, errors,
+    turnFailed: turnFailed ? JSON.stringify(turnFailed).slice(0, 500) : null,
+    skillReads, levantoSkillsLoaded: [...loaded],
+    commands: tools.filter((t) => t.type === "command_execution").map((t) => t.command),
+    toolCounts: tools.reduce((a, t) => ((a[t.type] = (a[t.type] ?? 0) + 1), a), {}),
+    toolCalls: tools.length,
+    finalText: lastMsg?.text ?? "",
+  };
+}
+
+// After a Codex run: its private CODEX_HOME may hold only Codex's bundled system skills.
+export function codexHomeProblems(codexHome, home) {
+  const problems = [];
+  const sk = join(codexHome, "skills");
+  if (existsSync(sk)) for (const d of readdirSync(sk)) if (d !== ".system") problems.push(`unexpected skill in CODEX_HOME: ${d}`);
+  if (existsSync(join(home, ".agents"))) problems.push("run HOME has .agents/");
+  return problems;
 }
 
 // ---------- transcript parsing (stream-json) ----------

@@ -16,7 +16,7 @@ Three configurations:
 - `scaffolds/<task>/`: the starting project for each task.
 - `lib.mjs`: isolation flags, transcript parsing, checks.
 - `verify-isolation.mjs`: proves the isolation before a round (about $0.01, haiku).
-- `run.mjs`: runs task × config × repetition with Claude Code headless.
+- `run.mjs`: runs task × config × repetition with Claude Code headless, or Codex CLI with `--agent codex`.
 - `grade.mjs`: machine checks, plus one isolated `claude -p --model sonnet` call per run for the judged expectations, with `--json-schema` for strict pass/fail JSON.
 - `report.mjs`: Markdown report.
 - `results/<name>.runs.json` (run records), `results/<name>.json` (graded), `results/<name>.md` (report).
@@ -31,11 +31,36 @@ node evals/grade.mjs evals/results/round1.runs.json
 node evals/report.mjs evals/results/round1.json
 ```
 
-Options for `run.mjs`: `--tasks a,b`, `--configs none,skills,skills+snippet`, `--runs N`, `--parallel ≤3`, `--budget USD` (stops starting runs at budget minus `--grading-reserve`, default $2), `--timeout seconds` (default 600), `--model` (default `sonnet`), `--no-key-hint` (removes `LEVANTO_API_KEY` from the scaffold's `.env.example`, an ablation for discovery without any hint in the project). Every session also has `--max-budget-usd 3`.
+Options for `run.mjs`: `--agent claude|codex` (default `claude`), `--tasks a,b`, `--configs none,skills,skills+snippet`, `--runs N`, `--parallel ≤3`, `--budget USD` (stops starting runs at budget minus `--grading-reserve`, default $2), `--timeout seconds` (default 600), `--model` (default `sonnet`; `deepseek/deepseek-v4-flash` for Codex), `--base-url` (Codex only, default `https://api.levanto.ai/v1`), `--no-key-hint` (removes `LEVANTO_API_KEY` from the scaffold's `.env.example`, an ablation for discovery without any hint in the project). Every session also has `--max-budget-usd 3`.
 
 Per-run project folders, `transcript.jsonl` (stream-json), `stderr.log` and `diff.patch` go to `$EVAL_RUNS_DIR` (default `/private/tmp/levanto-skill-evals/runs/<name>/<task>__<config>__r<n>/`).
 
-## Isolation
+### Codex CLI
+
+```bash
+npm install --prefix /private/tmp/levanto-skill-evals/tools/codex @openai/codex   # not global
+export CODEX_BIN=/private/tmp/levanto-skill-evals/tools/codex/node_modules/.bin/codex
+K=$(grep -E '^LEVANTO_API_KEY=' ~/.env | head -1 | cut -d= -f2- | tr -d '"')
+EVAL_PROVIDER_KEY="$K" node evals/verify-isolation.mjs --agent codex       # must print OK twice
+EVAL_PROVIDER_KEY="$K" node evals/run.mjs --agent codex --parallel 1 --name round2-codex
+node evals/grade.mjs evals/results/round2-codex.runs.json                  # same Claude Code grader
+node evals/report.mjs evals/results/round2-codex.json
+```
+
+The agent runs on Levanto's LLM API (`/v1/responses`), with the provider block from `skills/levanto-llms/references/coding-tools.md`. Codex reports tokens, not dollars, so the cost is estimated from the token counts at the model's list price from `GET /v1/models`.
+
+- Skills go where `npx skills add levantolabs/skills -a codex` puts them: `.agents/skills/` in the project (the copy is identical). The snippet goes in `AGENTS.md`.
+- Every run gets its own empty `HOME` and `CODEX_HOME` next to the project, so `~/.codex` (config, login, rules, `AGENTS.md`, skills) and `~/.agents/skills` (which has the Levanto skills on this machine) never load. `codex exec --ephemeral --json`, `env -i` with the same allowlist as Claude Code.
+- The provider key reaches Codex as `EVAL_PROVIDER_KEY`. `shell_environment_policy` (`inherit = "core"`, excludes `*KEY*`, `*TOKEN*`, `*SECRET*`, `EVAL_*`) keeps it out of the agent's shell, and the run fails if the key shows up in a transcript.
+- Don't use `sandbox_mode = "workspace-write"` alone: it lets commands read the whole disk. On the first try a `none` run searched the disk for "levanto" and read keys from a dotfile in the real home folder. The runs use a permission profile instead (`default_permissions = "eval"`): `/Users`, `/private/tmp` and `/private/var/folders` are denied; the run's own folder is readable, its `tmp/` (the agent's `TMPDIR`) and the project are writable, and the network is off. So the agent can't read other runs or other sessions' files, install packages, fetch docs or call the API. It has a shell, unlike the Claude Code runs, so it can read the project and run Python or `node` offline. Commands that name paths outside the run are recorded in `outside_access`, and a run fails if a tool result contains something that looks like a real API key.
+- `approval_policy = "never"`, `web_search = "disabled"`.
+- Codex lists only its bundled system skills (`imagegen`, `openai-docs`, `skill-creator`, `skill-installer`) in `none`, plus the two Levanto skills in the skills configs. `verify-isolation.mjs --agent codex` checks this by asking the session, reads a codeword from `AGENTS.md`, checks the agent's shell has no `LEVANTO_*`/`EVAL_*` variable, and checks that the agent can't read the real home folder or a sibling run folder, has no network, and can write the project. Each run also fails if the agent touches the real home folder or if `CODEX_HOME/skills` holds anything but `.system`.
+
+### Cursor CLI (not wired up)
+
+`cursor-agent` (2026.11.22) can't use a custom model endpoint: `--endpoint` is Cursor's own backend, and every run needs a Cursor login or `CURSOR_API_KEY` (`Error: Authentication required`). With an empty `HOME` it reports `Not logged in`, so isolating it means a Cursor API key for a separate account; the models are then Cursor's. Skills install to `.agents/skills/` with `npx skills add levantolabs/skills -a cursor`, the same place as Codex. To add it: a `cursor` entry in `AGENTS` in `lib.mjs`, `cursor-agent -p --output-format stream-json --force --trust` with `HOME` set to a fresh folder and `CURSOR_API_KEY` passed in.
+
+## Isolation (Claude Code)
 
 This machine's `~/.claude` has third-party plugins (a `typesafe` plugin whose skill triggers on classification tasks, a synced `design` plugin, `anthropic-skills:*`), user skills in `~/.claude/skills`, and claude.ai MCP connectors. Any of these would contaminate the baseline. Every session (task runs, grader, probe) is started by `runClaude()` in `lib.mjs` like this:
 
