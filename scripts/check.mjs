@@ -54,7 +54,7 @@ if (versions.size !== 1) fail("versions", `skills and manifests disagree: ${[...
 const mcp = JSON.parse(readFileSync(join(root, ".mcp.json"), "utf8"));
 for (const [name, server] of Object.entries(mcp.mcpServers ?? {})) {
   if (server.command === "npx" && !(server.args ?? []).some((a) => /^[@\w./-]+@\d+\.\d+\.\d+$/.test(a))) {
-    fail(".mcp.json", `server "${name}" must pin its npx package to an exact version, such as levanto@1.6.0`);
+    fail(".mcp.json", `server "${name}" must pin its npx package to an exact version, such as levanto@1.7.0`);
   }
 }
 // Every logo or icon a manifest names must exist.

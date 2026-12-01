@@ -13,7 +13,7 @@ description: >-
 license: MIT
 metadata:
   author: levanto
-  version: "1.0.6"
+  version: "1.0.7"
 ---
 
 # Levanto LLMs
