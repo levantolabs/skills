@@ -14,7 +14,7 @@ description: >-
 license: MIT
 metadata:
   author: levanto
-  version: "1.0.6"
+  version: "1.0.7"
 ---
 
 # Levanto Sage
@@ -159,7 +159,7 @@ Use `probability` only when the workflow needs a stricter bar than Sage's own an
 
 ## Guard an agent's tool calls
 
-Ready-made: `npx levanto hook install --agent claude-code` (or `codex`, `goose`) guards a coding agent's own tool calls; Hermes has the `levanto` plugin. To guard your own agent:
+Ready-made: `npx levanto hook install --agent claude-code` (or `codex`, `goose`, `cursor`, `copilot`, `antigravity`, `gemini`) guards a coding agent's own tool calls; Hermes has the `levanto` plugin. To guard your own agent:
 
 `POST /v1/decisions` takes OpenAI's Decisions format, and its `input` can be the agent's conversation with `function_call` items. Sage then judges the pending call against what the user asked for. Use the OpenAI SDK's `client.decisions.create` with Levanto's base URL (tested with Python `openai` 3.60 and Node `openai` 7.65):
 
