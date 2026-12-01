@@ -14,7 +14,7 @@ description: >-
 license: MIT
 metadata:
   author: levanto
-  version: "1.0.8"
+  version: "1.0.9"
 ---
 
 # Levanto Sage
