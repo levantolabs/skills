@@ -57,6 +57,14 @@ for (const [name, server] of Object.entries(mcp.mcpServers ?? {})) {
     fail(".mcp.json", `server "${name}" must pin its npx package to an exact version, such as levanto@1.7.0`);
   }
 }
+// Cursor starts plugin MCP servers without the user's environment and reads .mcp.json first, so its
+// manifest names the same server and passes the key (empty when unset, so the server can fall back to .env).
+const cursorMcp = JSON.parse(readFileSync(join(root, ".cursor-plugin/plugin.json"), "utf8")).mcpServers?.levanto;
+if (!cursorMcp) fail(".cursor-plugin/plugin.json", "must declare the levanto MCP server");
+else {
+  if (JSON.stringify(cursorMcp.args) !== JSON.stringify(mcp.mcpServers?.levanto?.args)) fail(".cursor-plugin/plugin.json", "must start the same server as .mcp.json");
+  if (cursorMcp.env?.LEVANTO_API_KEY !== "${LEVANTO_API_KEY:-}") fail(".cursor-plugin/plugin.json", 'the levanto server must set env LEVANTO_API_KEY to "${LEVANTO_API_KEY:-}"');
+}
 // Every logo or icon a manifest names must exist.
 const icons = [
   [".claude-plugin/plugin.json", (m) => [m.icon]],

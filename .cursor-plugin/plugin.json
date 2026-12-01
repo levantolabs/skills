@@ -1,6 +1,6 @@
 {
   "name": "levanto",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "description": "Build with Levanto: Sage for fast typed decisions and extraction, and LLMs with a router and open-weight models.",
   "author": {
     "name": "Levanto",
@@ -20,5 +20,18 @@
     "router",
     "open-weight"
   ],
-  "logo": "assets/logo.png"
+  "logo": "assets/logo.png",
+  "mcpServers": {
+    "levanto": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "levanto@1.7.0",
+        "mcp"
+      ],
+      "env": {
+        "LEVANTO_API_KEY": "${LEVANTO_API_KEY:-}"
+      }
+    }
+  }
 }
