@@ -24,14 +24,8 @@
   "mcpServers": {
     "levanto": {
       "command": "npx",
-      "args": [
-        "-y",
-        "levanto@1.7.0",
-        "mcp"
-      ],
-      "env": {
-        "LEVANTO_API_KEY": "${LEVANTO_API_KEY:-}"
-      }
+      "args": ["-y", "levanto@1.7.0", "mcp"],
+      "env": { "LEVANTO_API_KEY": "${LEVANTO_API_KEY:-}" }
     }
   }
 }

@@ -51,13 +51,14 @@ for (const m of manifests) {
 if (versions.size !== 1) fail("versions", `skills and manifests disagree: ${[...versions].join(", ")}`);
 
 // Directory rules. Claude's directory blocks an npx package that isn't pinned to an exact version.
-// Each host reads its own file: Claude Code .mcp.json, Cursor and Copilot CLI mcp.json,
-// Antigravity mcp_config.json. They must start the same server.
-const mcpFiles = [".mcp.json", "mcp.json", "mcp_config.json"];
+// Each host reads its own file: Claude Code .mcp.json, Copilot CLI mcp.json, Antigravity
+// mcp_config.json, Cursor the mcpServers in its manifest. They must start the same server.
+const mcpFiles = [".mcp.json", "mcp.json", "mcp_config.json", ".cursor-plugin/plugin.json"];
 const servers = {};
 for (const f of mcpFiles) {
   if (!existsSync(join(root, f))) { fail(f, "missing"); continue; }
   const mcp = JSON.parse(readFileSync(join(root, f), "utf8"));
+  if (!Object.keys(mcp.mcpServers ?? {}).length) fail(f, "declares no MCP server");
   for (const [name, server] of Object.entries(mcp.mcpServers ?? {})) {
     if (server.command === "npx" && !(server.args ?? []).some((a) => /^[@\w./-]+@\d+\.\d+\.\d+$/.test(a))) {
       fail(f, `server "${name}" must pin its npx package to an exact version, such as levanto@1.7.0`);
@@ -66,6 +67,12 @@ for (const f of mcpFiles) {
   }
 }
 if (new Set(Object.values(servers)).size > 1) fail("mcp", `${mcpFiles.join(", ")} must start the same server: ${JSON.stringify(servers)}`);
+// Cursor starts plugin MCP servers without the user's environment, and reads .mcp.json before
+// mcp.json, so its manifest names the server and passes the key (empty when unset, so the
+// server can fall back to .env).
+if (JSON.parse(readFileSync(join(root, ".cursor-plugin/plugin.json"), "utf8")).mcpServers?.levanto?.env?.LEVANTO_API_KEY !== "${LEVANTO_API_KEY:-}") {
+  fail(".cursor-plugin/plugin.json", 'the levanto server must set env LEVANTO_API_KEY to "${LEVANTO_API_KEY:-}"');
+}
 const agentPluginsMcp = JSON.parse(readFileSync(join(root, "mcp.json"), "utf8"));
 if (agentPluginsMcp.$schema !== "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json") fail("mcp.json", "Copilot CLI ignores it without the Agent Plugins $schema");
 // Every logo or icon a manifest names must exist.
