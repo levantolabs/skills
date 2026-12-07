@@ -13,7 +13,7 @@ description: >-
 license: MIT
 metadata:
   author: levanto
-  version: "1.0.9"
+  version: "1.0.10"
 ---
 
 # Levanto LLMs
@@ -26,7 +26,7 @@ Before writing an LLM call, check whether the output is really text. If the code
 
 - Base URL: `https://api.levanto.ai/v1` (OpenAI clients), `https://api.levanto.ai` (Anthropic clients).
 - Key: `lv_live_...` from the `LEVANTO_API_KEY` environment variable, the same key as Sage. Never hardcode, log or commit it.
-- Timeouts: set one on every call (60 s is a good start; long generations need more). The router can pick a model that thinks before answering.
+- Timeouts: set one on every call (60 s is a good start; long generations need more). Stream calls that can take more than a minute. The router can pick a model that thinks before answering.
 - Model: `"auto"` lets the router pick per request. Or a model id from `GET /v1/models`, such as `deepseek/deepseek-v4-flash`.
 
 ```python
