@@ -23,7 +23,7 @@
 | sort | `content.value` items | 2 | 120 |
 | tags | `tags` | 1 | 120 |
 
-A decision request (content, instructions, options and any search results) must fit the plan's context: 128K tokens with extended context (Pro and up), 32K on the other plans, where more returns `403` `plan_upgrade_required`. Extraction takes up to 16K tokens per request on every plan, and a stream session 16K. Oversized requests fail; they are never truncated.
+A decision document (text, image or list) can be up to 32K tokens, or 128K with extended context (Pro and up); a larger one returns `403` `plan_upgrade_required`. A whole call can be up to 128K tokens on every plan, each document counted once. Per call: `/decide/batch` takes up to 512 questions, `/v1/systemone` and `/v1/decisions` 64, a stream 32 at a time. Extraction reads up to 16K tokens per 64 fields and a stream session 16K, on every plan. Calls are cut off after 30 seconds. Oversized requests fail; they are never truncated.
 
 ## Pricing
 
