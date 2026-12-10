@@ -14,7 +14,7 @@ description: >-
 license: MIT
 metadata:
   author: levanto
-  version: "1.0.11"
+  version: "1.0.12"
 ---
 
 # Levanto Sage
@@ -206,7 +206,7 @@ The same Sage behind each format; use Sage's own unless the code or framework al
 
 ## In production
 
-- Timeouts: 15 s for plain decisions; above 10 s plus margin with reasoning.
+- Timeouts: 15 s for plain decisions; above 10 s plus margin with reasoning; up to 30 s for large batches (calls are cut off at 30 s).
 - Plans: streaming and reasoning need Developer and up; content over 32K tokens needs extended context, on Pro and up. On Free, `reasoning: "auto"` runs without reasoning and `"on"` returns `403`.
 - `402`: the plan's usage is used up. `403` with `code: "plan_upgrade_required"`: the plan doesn't include the feature; upgrade at https://platform.levanto.ai/billing, don't retry. `429`: retry after `Retry-After`. `503`: retry with backoff. `400`: the message says which field is wrong; don't retry.
 - Log the decision's `id`, `result` and `meta.latency_ms`, never the key.
