@@ -14,7 +14,7 @@ description: >-
 license: MIT
 metadata:
   author: levanto
-  version: "1.0.10"
+  version: "1.0.11"
 ---
 
 # Levanto Sage
@@ -122,7 +122,7 @@ async function decide(content: unknown, question: object, extra: object = {}) {
 }
 ```
 
-When the decision gates something (a refund, a deletion, a send), a failed call (timeout, `402`, `429`, `5xx`) must take the same safe path as `null`, never the "no" branch. Read the key outside the `try`, so a missing key fails loudly instead of routing everything to the default.
+When the decision gates something (a refund, a deletion, a send), a failed call (timeout, `402`, `403`, `429`, `5xx`) must take the same safe path as `null`, never the "no" branch. Read the key outside the `try`, so a missing key fails loudly instead of routing everything to the default.
 
 Use `probability` only when the workflow needs a stricter bar than Sage's own answer (for example, act automatically only above 0.95). For Choice read `chosen`; for Tags read each tag's `applies`.
 
@@ -207,7 +207,8 @@ The same Sage behind each format; use Sage's own unless the code or framework al
 ## In production
 
 - Timeouts: 15 s for plain decisions; above 10 s plus margin with reasoning.
-- `402`: the plan's usage is used up. `429`: retry after `Retry-After`. `503`: retry with backoff. `400`: the message says which field is wrong; don't retry.
+- Plans: streaming and reasoning need Developer and up; content over 32K tokens needs extended context, on Pro and up. On Free, `reasoning: "auto"` runs without reasoning and `"on"` returns `403`.
+- `402`: the plan's usage is used up. `403` with `code: "plan_upgrade_required"`: the plan doesn't include the feature; upgrade at https://platform.levanto.ai/billing, don't retry. `429`: retry after `Retry-After`. `503`: retry with backoff. `400`: the message says which field is wrong; don't retry.
 - Log the decision's `id`, `result` and `meta.latency_ms`, never the key.
 - Test with real examples from the user's data, including ones that should come back `null`.
 - Check a key works: `curl -s https://api.levanto.ai/decide -H "Authorization: Bearer $LEVANTO_API_KEY" -H 'Content-Type: application/json' -d '{"content":"I want my money back","question":{"id":"t","kind":"yesno","instructions":"Is this a refund request?"}}'`

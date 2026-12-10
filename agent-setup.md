@@ -2,7 +2,7 @@
 
 You are a coding agent. The user asked you to set up Levanto. Follow these steps in order, tell the user briefly what you did at each step, and ask before anything not listed here.
 
-Levanto has two parts: **Sage**, a fast API that returns typed decisions (yes/no, choice, scale, sort, tags) and extracts fields from documents; and **LLMs**, an OpenAI- and Anthropic-compatible API with a router (`model: "auto"`) and open-weight models. One key works for both.
+Levanto has two parts: **Sage**, a fast API that returns typed decisions (yes/no, choice, scale, sort, tags) and extracts fields from documents; and **LLMs** (beta), an OpenAI- and Anthropic-compatible API with a router (`model: "auto"`) and open-weight models. One key works for both.
 
 ## 1. The key
 
@@ -51,7 +51,7 @@ Read the codebase and list, with file and line, the places where Levanto would h
 - Places that route, triage, approve, block or escalate based on what a message or document says.
 - Agent actions that should be checked before they run.
 - Text being parsed for names, dates, amounts or lists.
-- LLM calls that could move to Levanto's API with `model: "auto"` to cut cost.
+- LLM calls that could move to Levanto's API with `model: "auto"` to cut cost. LLMs are on Starter and up.
 
 For each, give one line: what Levanto would do there and which endpoint. Then ask the user which to build. Change no application code until they pick.
 
